@@ -13,15 +13,13 @@ RUN npm run build && npm prune --omit=dev
 FROM node:24-alpine
 WORKDIR /app
 
-RUN addgroup -g 1000 appuser && adduser -D -u 1000 -G appuser appuser
+# node:24-alpine já tem usuário/grupo node (uid/gid 1000)
+COPY --from=builder --chown=node:node /app/package.json /app/package-lock.json ./
+COPY --from=builder --chown=node:node /app/node_modules ./node_modules
+COPY --from=builder --chown=node:node /app/dist ./dist
 
-COPY --from=builder /app/package.json /app/package-lock.json ./
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/dist ./dist
+USER node
 
-USER appuser
-
-# Cloud Run injeta PORT; default 8080
 ENV PORT=8080
 EXPOSE 8080
 
