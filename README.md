@@ -51,8 +51,10 @@ Cloud Run: defina `API_KEY`, `RM_BASE_URL`, `RM_BASE_USER`, `RM_BASE_PASS` (e `P
 curl -X POST "http://localhost:8080/middleware-api/aso/consultas-exames?coligada=1&dry_run=true" \
   -H "X-API-Key: <API_KEY>" \
   -H "Content-Type: application/json" \
-  -d "[{...}]"
+  -d '[{"codpessoa":53276,"chapa":"MATRICULA_PFUNC","consulta":{...},"exames":[...]}]'
 ```
+
+`chapa` (opcional no schema, recomendada para eSocial) grava `VCONSULTASPRONT.CHAPA` — campo **Funcionário** na tela. Deve existir em `PFUNC` da mesma coligada.
 
 ## Proxy
 

@@ -26,6 +26,7 @@ export function buildConsultasXml(lote: ItemDto[], coligada: number): string {
     xml += campo('CODCOLIGADA', coligada);
     xml += '<IDCONSULTA>-1</IDCONSULTA>';
     xml += campo('CODPESSOA', item.codpessoa);
+    xml += campo('CHAPA', item.chapa);
     xml += campo('CODCONSULTAPRONT', c.codconsultapront);
     xml += campo('DATACONSULTA', c.data);
     xml += campo('HORACONSULTA', c.horaconsulta);

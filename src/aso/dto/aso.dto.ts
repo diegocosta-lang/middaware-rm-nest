@@ -202,6 +202,14 @@ export class ItemDto {
   @Min(1)
   codpessoa!: number;
 
+  /** Chapa (matrícula) do PFUNC — preenche Funcionário / eSocial na consulta */
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(16)
+  @Matches(/^[A-Za-z0-9._-]{1,16}$/)
+  chapa?: string;
+
   @ValidateNested()
   @Type(() => ConsultaDto)
   consulta!: ConsultaDto;

@@ -4,6 +4,7 @@ import { ItemDto } from './dto/aso.dto';
 const sample: ItemDto[] = [
   {
     codpessoa: 8581,
+    chapa: '0001234',
     consulta: {
       data: '2026-10-27T00:00:00',
       dataaso: '2026-10-27T00:00:00',
@@ -29,6 +30,7 @@ describe('xml.builder', () => {
     const xml = buildConsultasXml(sample, 1);
     expect(xml).toContain('<IDCONSULTA>-1</IDCONSULTA>');
     expect(xml).toContain('<CODPESSOA>8581</CODPESSOA>');
+    expect(xml).toContain('<CHAPA>0001234</CHAPA>');
     expect(xml).toContain('<CODCONSULTAPRONT>11</CODCONSULTAPRONT>');
   });
 
