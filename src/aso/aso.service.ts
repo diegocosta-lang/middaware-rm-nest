@@ -29,8 +29,11 @@ export class AsoService {
   async createLote(req: LoteRequest): Promise<{ result: LoteResult; httpStatus: number }> {
     this.validateLote(req.itens);
 
-    const coligada = req.coligada && req.coligada > 0 ? req.coligada : 1;
-    const usuario = req.usuario || 'mestre';
+    const coligada = Number.isInteger(req.coligada) && (req.coligada as number) > 0
+      ? (req.coligada as number)
+      : 1;
+    // usuario só se passou no DTO (regex seguro); senão usuário de serviço fixo
+    const usuario = req.usuario || 'service_middleware';
     const totalExames = req.itens.reduce((n, i) => n + i.exames.length, 0);
 
     // dry_run não chama o RM: usa CODCONSULTAPRONT provisório só para montar o XML
@@ -209,8 +212,12 @@ export class AsoService {
     for (const item of itens) {
       if (visto.has(item.codpessoa)) continue;
       visto.add(item.codpessoa);
-      const filtro = `CODCOLIGADA=${coligada} AND CODPESSOA=${item.codpessoa}`;
-      this.logger.log(`lendo último CODCONSULTAPRONT da pessoa ${item.codpessoa}`);
+      const pessoa = Number(item.codpessoa);
+      if (!Number.isInteger(pessoa) || pessoa < 1) {
+        throw new Error('codpessoa inválido para filtro RM');
+      }
+      const filtro = `CODCOLIGADA=${coligada} AND CODPESSOA=${pessoa}`;
+      this.logger.log(`lendo último CODCONSULTAPRONT da pessoa ${pessoa}`);
       const raw = await this.soap.readView(coligada, DS_CONSULTAS, filtro, usuario);
       ultimo.set(item.codpessoa, maxCodConsultaPront(raw));
     }

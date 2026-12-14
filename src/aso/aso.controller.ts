@@ -8,10 +8,12 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
+import { validateSync } from 'class-validator';
 import * as Express from 'express';
 import { ApiKeyGuard } from '../auth/api-key.guard';
 import { AsoService } from './aso.service';
-import { ItemDto, LoteRequest } from './dto/aso.dto';
+import { LoteRequest } from './dto/aso.dto';
 
 @Controller('middleware-api/aso')
 @UseGuards(ApiKeyGuard)
@@ -27,7 +29,7 @@ export class AsoController {
     @Query('dry_run') dryRunQ: string | undefined,
     @Res({ passthrough: true }) res: Express.Response,
   ) {
-    const req = this.parseRequest(body, coligadaQ, usuarioQ, dryRunQ);
+    const req = this.parseAndValidate(body, coligadaQ, usuarioQ, dryRunQ);
     try {
       const { result, httpStatus } = await this.aso.createLote(req);
       res.status(httpStatus);
@@ -44,32 +46,76 @@ export class AsoController {
     }
   }
 
-  private parseRequest(
+  private parseAndValidate(
     body: unknown,
     coligadaQ?: string,
     usuarioQ?: string,
     dryRunQ?: string,
   ): LoteRequest {
-    let req: LoteRequest = { itens: [] };
+    const raw: Record<string, unknown> = { itens: [] };
 
     if (Array.isArray(body)) {
-      req.itens = body as ItemDto[];
+      raw.itens = body;
     } else if (body && typeof body === 'object') {
       const obj = body as Record<string, unknown>;
-      if (Array.isArray(obj.itens)) req.itens = obj.itens as ItemDto[];
-      else if (Array.isArray(obj.lote)) req.itens = obj.lote as ItemDto[];
-      if (typeof obj.coligada === 'number') req.coligada = obj.coligada;
-      if (typeof obj.usuario === 'string') req.usuario = obj.usuario;
-      if (typeof obj.dry_run === 'boolean') req.dry_run = obj.dry_run;
+      if (Array.isArray(obj.itens)) raw.itens = obj.itens;
+      else if (Array.isArray(obj.lote)) raw.itens = obj.lote;
+      if (obj.coligada !== undefined) raw.coligada = obj.coligada;
+      if (obj.usuario !== undefined) raw.usuario = obj.usuario;
+      if (obj.dry_run !== undefined) raw.dry_run = obj.dry_run;
     }
 
-    if (coligadaQ) {
-      const n = parseInt(coligadaQ, 10);
-      if (!Number.isNaN(n)) req.coligada = n;
+    if (coligadaQ !== undefined && coligadaQ !== '') {
+      const n = Number.parseInt(coligadaQ, 10);
+      if (Number.isNaN(n)) {
+        throw new BadRequestException({
+          status: 'error',
+          error: 'query coligada inválida',
+          consultas_criadas: false,
+          exames_criados: false,
+        });
+      }
+      raw.coligada = n;
     }
-    if (usuarioQ) req.usuario = usuarioQ;
+    if (usuarioQ) raw.usuario = usuarioQ;
     if (dryRunQ) {
-      req.dry_run = dryRunQ === '1' || dryRunQ.toLowerCase() === 'true';
+      raw.dry_run = dryRunQ === '1' || dryRunQ.toLowerCase() === 'true';
+    }
+
+    const req = plainToInstance(LoteRequest, raw, {
+      enableImplicitConversion: true,
+      exposeDefaultValues: true,
+    });
+
+    const errors = validateSync(req, {
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      validationError: { target: false },
+    });
+
+    if (errors.length) {
+      const details = errors.flatMap((e) => Object.values(e.constraints || {}));
+      // nested
+      for (const e of errors) {
+        if (e.children?.length) {
+          for (const c of e.children) {
+            details.push(...Object.values(c.constraints || {}));
+            for (const gc of c.children || []) {
+              details.push(...Object.values(gc.constraints || {}));
+              for (const ggc of gc.children || []) {
+                details.push(...Object.values(ggc.constraints || {}));
+              }
+            }
+          }
+        }
+      }
+      throw new BadRequestException({
+        status: 'error',
+        error: 'payload inválido',
+        details: [...new Set(details)].slice(0, 20),
+        consultas_criadas: false,
+        exames_criados: false,
+      });
     }
 
     if (!req.itens?.length) {
@@ -80,6 +126,20 @@ export class AsoController {
         exames_criados: false,
       });
     }
+
+    // garante tipos numéricos após transform
+    for (const item of req.itens) {
+      item.codpessoa = Number(item.codpessoa);
+      if (!Number.isInteger(item.codpessoa) || item.codpessoa < 1) {
+        throw new BadRequestException({
+          status: 'error',
+          error: 'codpessoa deve ser inteiro positivo',
+          consultas_criadas: false,
+          exames_criados: false,
+        });
+      }
+    }
+
     return req;
   }
 }

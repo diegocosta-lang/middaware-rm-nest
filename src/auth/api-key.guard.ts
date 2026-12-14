@@ -7,6 +7,8 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Request } from 'express';
+import { extractApiKey } from './extract-api-key';
+import { safeEqual } from './safe-equal';
 
 @Injectable()
 export class ApiKeyGuard implements CanActivate {
@@ -19,30 +21,15 @@ export class ApiKeyGuard implements CanActivate {
       throw new InternalServerErrorException('API_KEY não configurada no servidor');
     }
 
-    const provided = this.extractApiKey(req);
+    const provided = extractApiKey(req);
     if (!provided) {
       throw new UnauthorizedException(
-        'API_KEY fixa é obrigatória. Envie via header X-API-Key, Authorization: Bearer <apikey> ou query ?apikey=',
+        'API_KEY é obrigatória. Envie via header X-API-Key ou Authorization: Bearer <apikey>',
       );
     }
-    if (provided !== expected) {
+    if (!safeEqual(provided, expected)) {
       throw new UnauthorizedException('API_KEY inválida');
     }
     return true;
-  }
-
-  private extractApiKey(req: Request): string {
-    const header = req.header('x-api-key');
-    if (header) return header;
-
-    const auth = req.header('authorization') || '';
-    const parts = auth.split(' ');
-    if (parts.length === 2 && parts[0].toLowerCase() === 'bearer') {
-      return parts[1];
-    }
-
-    const q = req.query?.apikey;
-    if (typeof q === 'string') return q;
-    return '';
   }
 }

@@ -1,6 +1,8 @@
 import { Injectable, NestMiddleware, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Request, Response, NextFunction } from 'express';
+import { extractApiKey } from '../auth/extract-api-key';
+import { safeEqual } from '../auth/safe-equal';
 
 @Injectable()
 export class ProxyAuthMiddleware implements NestMiddleware {
@@ -14,28 +16,18 @@ export class ProxyAuthMiddleware implements NestMiddleware {
       return res.status(500).json({ error: 'API_KEY não configurada no servidor' });
     }
 
-    const provided = this.extract(req);
+    const provided = extractApiKey(req);
     if (!provided) {
       this.logger.warn(`BLOQUEANDO sem apikey: ${req.method} ${req.path}`);
       return res.status(401).json({
         error:
-          'Apikey é obrigatória. Envie via header X-API-Key, Authorization: Bearer <apikey> ou query ?apikey=',
+          'API_KEY é obrigatória. Envie via header X-API-Key ou Authorization: Bearer <apikey>',
       });
     }
-    if (provided !== expected) {
+    if (!safeEqual(provided, expected)) {
       this.logger.warn(`BLOQUEANDO apikey inválida: ${req.method} ${req.path}`);
       return res.status(401).json({ error: 'API_KEY inválida' });
     }
     next();
-  }
-
-  private extract(req: Request): string {
-    const h = req.header('x-api-key');
-    if (h) return h;
-    const auth = req.header('authorization') || '';
-    const parts = auth.split(' ');
-    if (parts.length === 2 && parts[0].toLowerCase() === 'bearer') return parts[1];
-    const q = req.query?.apikey;
-    return typeof q === 'string' ? q : '';
   }
 }

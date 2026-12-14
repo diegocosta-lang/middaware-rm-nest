@@ -1,52 +1,240 @@
-export interface ConsultaDto {
-  data: string;
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsBoolean,
+  IsInt,
+  IsOptional,
+  IsString,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+  ValidateNested,
+} from 'class-validator';
+
+const CODE_SAFE = /^[A-Za-z0-9._\-\/ ]{1,40}$/;
+const USUARIO_SAFE = /^[A-Za-z0-9._-]{1,50}$/;
+
+export class ConsultaDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(40)
+  data!: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(2359)
   horaconsulta?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
   dataaso?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  @Matches(/^[0-9A-Za-z]{0,20}$/)
   codconsultapront?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(5)
   apto?: number;
-  codtipoconsulta: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(20)
+  @Matches(CODE_SAFE)
+  codtipoconsulta!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(10)
+  @Matches(/^[A-Za-z0-9]{0,10}$/)
   codtipoconsultaesocial?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(99)
   tipo?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
   codmedico?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
   nomemedico?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
   regconselho?: string;
-  codentidade: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(20)
+  @Matches(CODE_SAFE)
+  codentidade!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
   codsecaodest?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
   codfuncaodest?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
   codpostodest?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
   codlocaltrabdest?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
   datamud?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
   observacao?: string;
 }
 
-export interface ExameDto {
-  codexame: string;
+export class ExameDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(20)
+  @Matches(CODE_SAFE)
+  codexame!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
   data?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  @Matches(CODE_SAFE)
   codentidade?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(10)
+  @Matches(/^[A-Za-z0-9]{0,10}$/)
   tipoexame?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(1)
   resultnormal?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(1)
   apto?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(1)
   ativoocupacional?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  @Matches(/^[A-Za-z0-9.]{0,20}$/)
   cid?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  @Matches(CODE_SAFE)
   codprocedimento?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(1)
   examereferencial?: number;
+
+  @IsOptional()
+  @IsInt()
   tipoanormalidade?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
   descanormal?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
   codlaudoexame?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
   observacao?: string;
 }
 
-export interface ItemDto {
-  codpessoa: number;
-  consulta: ConsultaDto;
-  exames: ExameDto[];
+export class ItemDto {
+  @IsInt()
+  @Min(1)
+  codpessoa!: number;
+
+  @ValidateNested()
+  @Type(() => ConsultaDto)
+  consulta!: ConsultaDto;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => ExameDto)
+  exames!: ExameDto[];
 }
 
-export interface LoteRequest {
+export class LoteRequest {
+  @IsOptional()
+  @IsInt()
+  @Min(1)
   coligada?: number;
+
+  @IsOptional()
+  @IsString()
+  @Matches(USUARIO_SAFE)
   usuario?: string;
+
+  @IsOptional()
+  @IsBoolean()
   dry_run?: boolean;
-  itens: ItemDto[];
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => ItemDto)
+  itens!: ItemDto[];
 }
 
 export interface ConsultaCriada {

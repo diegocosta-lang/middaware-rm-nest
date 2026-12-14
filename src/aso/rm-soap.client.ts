@@ -42,7 +42,7 @@ export class RmSoapClient {
     usuario: string,
   ): Promise<string> {
     if (!this.baseUrl) throw new Error('RM_BASE_URL não configurada');
-    const user = usuario || 'mestre';
+    const user = usuario || 'service_middleware';
     const envelope =
       `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:tot="${SOAP_NS}">` +
       `<soap:Body><tot:SaveRecord>` +
@@ -66,7 +66,7 @@ export class RmSoapClient {
     usuario: string,
   ): Promise<string> {
     if (!this.baseUrl) throw new Error('RM_BASE_URL não configurada');
-    const user = usuario || 'mestre';
+    const user = usuario || 'service_middleware';
     const envelope =
       `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:tot="${SOAP_NS}">` +
       `<soap:Body><tot:ReadView>` +

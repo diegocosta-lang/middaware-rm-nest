@@ -6,4 +6,8 @@ export default () => ({
     user: process.env.RM_BASE_USER || '',
     pass: process.env.RM_BASE_PASS || '',
   },
+  proxyAllowedPrefixes: (process.env.PROXY_ALLOWED_PREFIXES || '')
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean),
 });
