@@ -72,16 +72,16 @@ export class RmProxyMiddleware implements NestMiddleware {
 
   use(req: Request, res: Response, next: NextFunction) {
     const path = req.path || '/';
-    const allowed = this.allowedPrefixes.some(
-      (p) => path === p || path.startsWith(p.endsWith('/') ? p : `${p}/`) || path.startsWith(p),
-    );
+    const allowed = this.allowedPrefixes.some((prefix) => {
+      const p = prefix.endsWith('/') ? prefix.slice(0, -1) : prefix;
+      return path === p || path.startsWith(`${p}/`);
+    });
 
     if (!allowed) {
       this.logger.warn(`BLOQUEANDO path fora da allowlist: ${req.method} ${path}`);
       return res.status(403).json({
         status: 'error',
         error: 'Path não permitido no proxy do middaware',
-        allowed_prefixes: this.allowedPrefixes,
       });
     }
 

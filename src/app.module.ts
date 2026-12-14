@@ -12,6 +12,7 @@ import configuration from './config/configuration';
 import { HealthController } from './health/health.controller';
 import { RmProxyMiddleware } from './proxy/proxy.middleware';
 import { ProxyAuthMiddleware } from './proxy/proxy-auth.middleware';
+import { ProxyLimitsMiddleware } from './proxy/proxy-limits.middleware';
 
 @Module({
   imports: [
@@ -40,7 +41,7 @@ import { ProxyAuthMiddleware } from './proxy/proxy-auth.middleware';
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
     consumer
-      .apply(ProxyAuthMiddleware, RmProxyMiddleware)
+      .apply(ProxyLimitsMiddleware, ProxyAuthMiddleware, RmProxyMiddleware)
       .exclude(
         { path: 'health', method: RequestMethod.ALL },
         { path: '/', method: RequestMethod.GET },

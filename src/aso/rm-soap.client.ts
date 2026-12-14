@@ -1,6 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
+import { unescapeXml } from './pk-parse';
+
+export {
+  isSaveError,
+  nonEmptyLines,
+  parseConsultasPk,
+  parseExamesPk,
+} from './pk-parse';
 
 const SOAP_NS = 'http://www.totvs.com/';
 const TIMEOUT_MS = 300_000;
@@ -11,15 +19,6 @@ function escapeXml(value: string): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
-}
-
-function unescapeXml(value: string): string {
-  return value
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, '&');
 }
 
 @Injectable()
@@ -126,48 +125,4 @@ export class RmSoapClient {
       throw err;
     }
   }
-}
-
-export function isSaveError(res: string): boolean {
-  const lines = nonEmptyLines(res);
-  if (lines.length === 0) return true;
-  return lines.some((l) => !/^\d+;/.test(l.trim()));
-}
-
-export function nonEmptyLines(s: string): string[] {
-  return s
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(Boolean);
-}
-
-export function parseConsultasPk(
-  res: string,
-  itens: { codpessoa: number; consulta: { codconsultapront?: string } }[],
-) {
-  const lines = nonEmptyLines(res);
-  return lines.map((raw, i) => {
-    const parts = raw.split(';');
-    return {
-      codcoligada: parseInt(parts[0] || '0', 10) || 0,
-      codpessoa: itens[i]?.codpessoa || 0,
-      idconsulta: parts[1] || '',
-      codconsultapront: itens[i]?.consulta?.codconsultapront,
-      raw_pk: raw,
-    };
-  });
-}
-
-export function parseExamesPk(res: string) {
-  return nonEmptyLines(res).map((raw) => {
-    const parts = raw.split(';');
-    return {
-      codcoligada: parseInt(parts[0] || '0', 10) || 0,
-      codpessoa: parseInt(parts[1] || '0', 10) || 0,
-      idconsulta: parts[2] || '',
-      codexame: parts[3] || '',
-      dataexame: parts[4] || '',
-      raw_pk: raw,
-    };
-  });
 }
