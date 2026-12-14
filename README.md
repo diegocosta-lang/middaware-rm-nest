@@ -1,0 +1,72 @@
+# middaware-rm-nest
+
+Middleware NestJS para integração com TOTVS RM (proxy + ASO).
+
+Migração do `totvs-middleware-go`, **sem banco de dados**. Autenticação dos consumidores só por **API_KEY fixa**.
+
+## Características
+
+- Proxy reverso para o RM (Basic Auth com `RM_BASE_*` só no servidor)
+- Autenticação por `API_KEY` fixa (header `X-API-Key`, Bearer ou `?apikey=`)
+- Sem SQL Server / sem log de requests em banco
+- ASO: `POST /middleware-api/aso/consultas-exames`
+- Health: `GET /health`
+
+## Setup (local com Node)
+
+```bash
+cp .env.example .env
+# confira RM_BASE_URL, RM_BASE_USER, RM_BASE_PASS, API_KEY
+
+npm install
+npm run start:dev
+```
+
+Servidor local (dev): `http://localhost:8080` (ou a `PORT` do `.env`)
+
+## Docker / Cloud Run
+
+As dependências são instaladas **dentro do build da imagem** (`npm ci`). No Cloud Run não rode `npm install` no container — só envie as variáveis de ambiente.
+
+```bash
+# build local
+docker build -t middaware-rm-nest .
+
+# testar local (mesmas envs do Cloud Run)
+docker run --rm -p 8080:8080 \
+  -e PORT=8080 \
+  -e API_KEY=WZwdjzavrb3RcWes9Po7YDACJB0IMAnmACOIPs \
+  -e RM_BASE_URL=http://172.16.10.13:8051 \
+  -e RM_BASE_USER=service_middleware \
+  -e RM_BASE_PASS='sua-senha' \
+  middaware-rm-nest
+```
+
+Cloud Run: defina `API_KEY`, `RM_BASE_URL`, `RM_BASE_USER`, `RM_BASE_PASS` (e `PORT` é injetado automaticamente).
+
+## ASO
+
+```bash
+curl -X POST "http://localhost:8080/middleware-api/aso/consultas-exames?coligada=1&usuario=mestre&dry_run=true" \
+  -H "X-API-Key: WZwdjzavrb3RcWes9Po7YDACJB0IMAnmACOIPs" \
+  -H "Content-Type: application/json" \
+  -d "[{...}]"
+```
+
+## Proxy
+
+Paths fora de `/`, `/health` e `/middleware-api/*` vão para o RM:
+
+```bash
+curl "http://localhost:8080/wsDataServer/IwsDataServer?wsdl" \
+  -H "X-API-Key: WZwdjzavrb3RcWes9Po7YDACJB0IMAnmACOIPs"
+```
+
+## Variáveis
+
+| Var | Descrição |
+|---|---|
+| `PORT` / `BASE_PORT` | Porta (padrão 8080; Cloud Run injeta) |
+| `API_KEY` | Chave fixa obrigatória (sem banco) |
+| `RM_BASE_URL` | URL do RM |
+| `RM_BASE_USER` / `RM_BASE_PASS` | Basic Auth no RM |
