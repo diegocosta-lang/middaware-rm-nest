@@ -1,0 +1,128 @@
+# =========================================================================
+# PIPELINE DE DEPLOY AUTOMÁTICO NO SERVIDOR DE PRODUÇÃO (SMARTOBRA)
+# Projeto: middleware-aso-rm (NestJS) | PM2 cluster (3 instâncias) | porta 3003
+# Health: http://<servidor>:3003/middleware-aso-rm/health
+# =========================================================================
+
+stages:
+  - deploy
+
+deploy_production_middleware_aso_rm:
+  stage: deploy
+  image: alpine:latest
+  tags:
+    - csc-gitrunning
+  rules:
+    # Garante que a pipeline só seja executada quando uma tag for criada
+    - if: '$CI_COMMIT_TAG'
+  before_script:
+    # Instala o cliente SSH, git e a ferramenta sshpass no container temporário
+    - apk add --no-cache openssh-client sshpass git
+    # Configura o SSH para aceitar a chave do servidor de destino sem confirmação manual
+    - mkdir -p ~/.ssh
+    - echo "StrictHostKeyChecking no" >> ~/.ssh/config
+  script:
+    - echo "Iniciando o deploy automático no servidor $NODE_SERVER_PRD_SMARTOBRA..."
+    - echo "Tag selecionada para o deploy -> $CI_COMMIT_TAG"
+
+    # Exporta a senha do servidor para que o sshpass possa ler
+    - export SSHPASS=$SENHA_NODE14_PRODUCAO
+
+    # Conecta via SSH com $USUARIO_NODE14_PRODUCAO e eleva para root via sudo usando $SENHA_NODE14_PRODUCAO
+    - |
+      sshpass -e ssh -T $USUARIO_NODE14_PRODUCAO@$NODE_SERVER_PRD_SMARTOBRA << EOF
+      set -e
+      umask 077
+      TMP_SCRIPT="\$HOME/.deploy_middleware_aso_rm_\$\$.sh"
+      trap 'rm -f "\$TMP_SCRIPT"' EXIT
+
+      cat > "\$TMP_SCRIPT" << 'EOSCRIPT'
+      set -e
+
+      # Configurações da aplicação
+      APP_DIR="/var/www/middleware-aso-rm"
+      APP_NAME="middlewarerm"
+      APP_PORT="3003"
+      APP_INSTANCES="3"
+      HEALTH_URL="http://127.0.0.1:\$APP_PORT/middleware-aso-rm/health"
+
+      # Garante o contexto e instância PM2 do usuário root
+      export HOME="/root"
+      export PM2_HOME="/root/.pm2"
+      export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:\$PATH"
+
+      # Carrega NVM ou localiza automaticamente onde node, npm e pm2 estão instalados no root
+      export NVM_DIR="/root/.nvm"
+      [ -s "\$NVM_DIR/nvm.sh" ] && . "\$NVM_DIR/nvm.sh"
+
+      if ! command -v npm >/dev/null 2>&1; then
+        NPM_FOUND=\$(find /root /usr /opt /snap -path "*/bin/npm" 2>/dev/null | sort -V | tail -n 1)
+        [ -n "\$NPM_FOUND" ] && export PATH="\$(dirname "\$NPM_FOUND"):\$PATH"
+      fi
+
+      if ! command -v pm2 >/dev/null 2>&1; then
+        PM2_FOUND=\$(find /root /usr /opt /snap -path "*/bin/pm2" 2>/dev/null | sort -V | tail -n 1)
+        [ -n "\$PM2_FOUND" ] && export PATH="\$(dirname "\$PM2_FOUND"):\$PATH"
+      fi
+
+      echo "Autenticado como: \$(whoami) | Node: \$(node -v) | NPM: \$(npm -v) | PM2: \$(pm2 -v)"
+
+      # O projeto exige Node.js 22 ou superior (ver "engines" no package.json)
+      NODE_MAJOR=\$(node -p "process.versions.node.split('.')[0]")
+      if [ "\$NODE_MAJOR" -lt 22 ]; then
+        echo "ERRO: Node.js \$(node -v) encontrado; o projeto exige Node.js >= 22."
+        exit 1
+      fi
+
+      # Acessa a pasta raiz da aplicação
+      cd "\$APP_DIR"
+
+      # As variáveis de ambiente (API_KEY, RM_BASE_URL, RM_BASE_USER, RM_BASE_PASS...) ficam no .env do servidor
+      if [ ! -f "\$APP_DIR/.env" ]; then
+        echo "ERRO: arquivo \$APP_DIR/.env não encontrado."
+        exit 1
+      fi
+
+      echo "Buscando tags com token temporário do job e atualizando para a tag $CI_COMMIT_TAG..."
+      git -c safe.directory="\$APP_DIR" -c credential.helper='!f() { echo "username=gitlab-ci-token"; echo "password=$CI_JOB_TOKEN"; }; f' fetch origin --tags --force
+      git -c safe.directory="\$APP_DIR" checkout -f "tags/$CI_COMMIT_TAG"
+
+      echo "Instalando dependências (npm ci)..."
+      npm ci
+
+      echo "Executando o build do projeto NestJS..."
+      npm run build
+
+      echo "Removendo dependências de desenvolvimento..."
+      npm prune --omit=dev
+
+      echo "Parando a aplicação pm2 '\$APP_NAME'..."
+      pm2 stop "\$APP_NAME" || true
+      pm2 delete "\$APP_NAME" || true
+
+      echo "Iniciando a aplicação pm2 '\$APP_NAME' com \$APP_INSTANCES instâncias na porta \$APP_PORT..."
+      PORT="\$APP_PORT" pm2 start dist/main.js -i "\$APP_INSTANCES" --name "\$APP_NAME" --cwd "\$APP_DIR" --update-env
+      pm2 save || true
+
+      echo "Verificando health check em \$HEALTH_URL..."
+      HEALTHY=0
+      for i in \$(seq 1 20); do
+        if node -e "fetch(process.argv[1]).then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))" "\$HEALTH_URL"; then
+          HEALTHY=1
+          break
+        fi
+        sleep 3
+      done
+
+      if [ "\$HEALTHY" -ne 1 ]; then
+        echo "ERRO: a aplicação não respondeu em \$HEALTH_URL. Últimos logs:"
+        pm2 logs "\$APP_NAME" --lines 50 --nostream || true
+        exit 1
+      fi
+      echo "Health check OK."
+      EOSCRIPT
+
+      echo "Elevando sessão para root via sudo..."
+      echo '$SENHA_NODE14_PRODUCAO' | sudo -S -p '' -i bash "\$TMP_SCRIPT"
+      EOF
+    - echo "Deploy concluído com sucesso na tag $CI_COMMIT_TAG!"

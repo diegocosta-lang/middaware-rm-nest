@@ -18,14 +18,14 @@ export class ProxyAuthMiddleware implements NestMiddleware {
 
     const provided = extractApiKey(req);
     if (!provided) {
-      this.logger.warn(`BLOQUEANDO sem apikey: ${req.method} ${req.path}`);
+      this.logger.warn(`BLOQUEANDO sem apikey: ${req.method} ${req.originalUrl}`);
       return res.status(401).json({
         error:
           'API_KEY é obrigatória. Envie via header X-API-Key ou Authorization: Bearer <apikey>',
       });
     }
     if (!safeEqual(provided, expected)) {
-      this.logger.warn(`BLOQUEANDO apikey inválida: ${req.method} ${req.path}`);
+      this.logger.warn(`BLOQUEANDO apikey inválida: ${req.method} ${req.originalUrl}`);
       return res.status(401).json({ error: 'API_KEY inválida' });
     }
     next();

@@ -274,6 +274,9 @@ export interface LoteResult {
   warning?: string;
   error?: string;
   dry_run?: boolean;
+  backend?: 'soap' | 'sensedia';
   xml_consulta?: string;
   xml_exames?: string;
+  json_consulta?: Record<string, string | number>[];
+  json_exames?: Record<string, string | number>[];
 }

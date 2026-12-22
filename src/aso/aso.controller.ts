@@ -1,5 +1,8 @@
+import { ApiEmpresa } from '../sensedia/empresa';
 import {
   BadRequestException,
+  HttpException,
+  Logger,
   Body,
   Controller,
   HttpCode,
@@ -9,6 +12,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
+import { ApiBody, ApiOperation, ApiQuery, ApiSecurity } from '@nestjs/swagger';
 import { validateSync } from 'class-validator';
 import * as Express from 'express';
 import { ApiKeyGuard } from '../auth/api-key.guard';
@@ -18,9 +22,83 @@ import { LoteRequest } from './dto/aso.dto';
 @Controller('middleware-api/aso')
 @UseGuards(ApiKeyGuard)
 export class AsoController {
+  private readonly logger = new Logger('ASO');
+
   constructor(private readonly aso: AsoService) {}
 
+  @ApiEmpresa()
   @Post('consultas-exames')
+  @ApiOperation({
+    summary: 'Criar consultas e exames em lote',
+    description:
+      'Grava as consultas e depois os exames no RM. O caminho até o RM é definido por ASO_BACKEND ' +
+      '(soap = RM direto | sensedia = API Sensedia). Use dry_run=true para simular sem gravar.',
+  })
+  @ApiSecurity('apiKey')
+  @ApiQuery({ name: 'coligada', required: false, type: Number })
+  @ApiQuery({ name: 'usuario', required: false, type: String })
+  @ApiQuery({ name: 'dry_run', required: false, type: Boolean, example: true })
+  @ApiBody({
+    type: LoteRequest,
+    description:
+      'Objeto com "itens" (como no exemplo) ou só o array de itens. ' +
+      'coligada, usuario e dry_run também podem ir na query (a query tem prioridade).',
+    examples: {
+      completo: {
+        summary: 'Consulta ASO com exames (simulação)',
+        value: {
+          coligada: 1,
+          dry_run: true,
+          itens: [
+            {
+              codpessoa: 1784,
+              chapa: '70000004571',
+              consulta: {
+                data: '2026-12-16',
+                horaconsulta: 1015,
+                codtipoconsulta: '7',
+                codtipoconsultaesocial: 'P',
+                codentidade: '0000000000000292',
+                codmedico: 2,
+                apto: 1,
+                tipo: 1,
+                observacao: 'ASO periódico',
+              },
+              exames: [
+                {
+                  codexame: '0031',
+                  data: '2026-12-16',
+                  tipoexame: 'P',
+                  resultnormal: 1,
+                  apto: 1,
+                  ativoocupacional: 1,
+                  codprocedimento: '0295',
+                  examereferencial: 1,
+                },
+              ],
+            },
+          ],
+        },
+      },
+      minimo: {
+        summary: 'Campos obrigatórios apenas',
+        value: {
+          dry_run: true,
+          itens: [
+            {
+              codpessoa: 1784,
+              consulta: {
+                data: '2026-12-16',
+                codtipoconsulta: '7',
+                codentidade: '0000000000000292',
+              },
+              exames: [{ codexame: '0031' }],
+            },
+          ],
+        },
+      },
+    },
+  })
   @HttpCode(200)
   async create(
     @Body() body: unknown,
@@ -28,14 +106,37 @@ export class AsoController {
     @Query('usuario') usuarioQ: string | undefined,
     @Query('dry_run') dryRunQ: string | undefined,
     @Res({ passthrough: true }) res: Express.Response,
+    @Query('empresa') empresa?: string,
   ) {
-    const req = this.parseAndValidate(body, coligadaQ, usuarioQ, dryRunQ);
+    let req: LoteRequest;
     try {
-      const { result, httpStatus } = await this.aso.createLote(req);
+      req = this.parseAndValidate(body, coligadaQ, usuarioQ, dryRunQ);
+    } catch (err) {
+      const detalhe =
+        err instanceof HttpException
+          ? JSON.stringify(err.getResponse())
+          : String(err);
+      this.logger.warn(`requisição recusada (payload inválido): ${detalhe}`);
+      throw err;
+    }
+    const totalExames = req.itens.reduce(
+      (n, i) => n + (i.exames?.length || 0),
+      0,
+    );
+    this.logger.log(
+      `requisição recebida: ${req.itens.length} consulta(s), ${totalExames} exame(s), ` +
+        `coligada=${req.coligada ?? 1}, dry_run=${req.dry_run === true}`,
+    );
+    try {
+      const { result, httpStatus } = await this.aso.createLote(req, empresa);
       res.status(httpStatus);
+      this.logger.log(
+        `resposta HTTP ${httpStatus}: status=${result.status}${result.step ? `, step=${result.step}` : ''}`,
+      );
       return result;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
+      this.logger.warn(`requisição recusada: ${msg}`);
       throw new BadRequestException({
         status: 'error',
         message: msg,

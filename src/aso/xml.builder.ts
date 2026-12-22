@@ -1,5 +1,8 @@
 import { ItemDto } from './dto/aso.dto';
 
+/** Um registro do RM: campos na ordem em que vão para o XML/JSON. */
+export type Registro = Record<string, string | number>;
+
 function escapeXml(value: string): string {
   return value
     .replace(/&/g, '&amp;')
@@ -9,57 +12,69 @@ function escapeXml(value: string): string {
     .replace(/'/g, '&apos;');
 }
 
-function campo(nome: string, valor: unknown): string {
-  if (valor === null || valor === undefined || valor === '') return '';
-  return `<${nome}>${escapeXml(String(valor))}</${nome}>`;
+/** Monta um registro ignorando campos vazios (null, undefined ou ''). */
+function registro(campos: [string, unknown][]): Registro {
+  const r: Registro = {};
+  for (const [nome, valor] of campos) {
+    if (valor === null || valor === undefined || valor === '') continue;
+    r[nome] = typeof valor === 'number' ? valor : String(valor);
+  }
+  return r;
 }
 
 function derefInt(v: number | undefined, def: number): number {
   return v === undefined || v === null ? def : v;
 }
 
-export function buildConsultasXml(lote: ItemDto[], coligada: number): string {
-  let xml = '<SmtConsultasPront>';
-  for (const item of lote) {
-    const c = item.consulta;
-    xml += '<VCONSULTASPRONT>';
-    xml += campo('CODCOLIGADA', coligada);
-    xml += '<IDCONSULTA>-1</IDCONSULTA>';
-    xml += campo('CODPESSOA', item.codpessoa);
-    xml += campo('CHAPA', item.chapa);
-    xml += campo('CODCONSULTAPRONT', c.codconsultapront);
-    xml += campo('DATACONSULTA', c.data);
-    xml += campo('HORACONSULTA', c.horaconsulta);
-    xml += campo('APTO', derefInt(c.apto, 1));
-    xml += campo('CODTIPOCONSULTA', c.codtipoconsulta);
-    xml += campo('CODTIPOCONSULTAESOCIAL', c.codtipoconsultaesocial);
-    xml += campo('TIPO', derefInt(c.tipo, 1));
-    xml += campo('CODMEDICO', c.codmedico);
-    xml += campo('NOMEMEDICO', c.nomemedico);
-    xml += campo('REGCONSELHO', c.regconselho);
-    xml += campo('CODENTIDADE', c.codentidade);
-    xml += campo('DATAASO', c.dataaso);
-    xml += campo('CODSECAODEST', c.codsecaodest);
-    xml += campo('CODFUNCAODEST', c.codfuncaodest);
-    xml += campo('CODPOSTODEST', c.codpostodest);
-    xml += campo('CODLOCALTRABDEST', c.codlocaltrabdest);
-    xml += campo('DATAMUD', c.datamud);
-    xml += campo('OBSERVACAO', c.observacao);
-    xml += '</VCONSULTASPRONT>';
-  }
-  xml += '</SmtConsultasPront>';
-  return xml;
+/** "5" -> 5 (só inteiros sem zero à esquerda; "0031" continua texto). */
+function inteiroSePossivel(v: string | undefined): string | number | undefined {
+  return v !== undefined && /^(0|-?[1-9]\d*)$/.test(v) ? Number(v) : v;
 }
 
-export function buildExamesXml(
+/** Registros de VCONSULTASPRONT (DataServer SmtConsultasProntData). */
+export function buildConsultasRows(
+  lote: ItemDto[],
+  coligada: number,
+): Registro[] {
+  return lote.map((item) => {
+    const c = item.consulta;
+    return registro([
+      ['CODCOLIGADA', coligada],
+      ['IDCONSULTA', -1],
+      ['CODPESSOA', item.codpessoa],
+      ['CHAPA', item.chapa],
+      ['CODCONSULTAPRONT', inteiroSePossivel(c.codconsultapront)],
+      ['DATACONSULTA', c.data],
+      ['HORACONSULTA', c.horaconsulta],
+      ['APTO', derefInt(c.apto, 1)],
+      ['CODTIPOCONSULTA', c.codtipoconsulta],
+      ['CODTIPOCONSULTAESOCIAL', c.codtipoconsultaesocial],
+      ['TIPO', derefInt(c.tipo, 1)],
+      ['CODMEDICO', c.codmedico],
+      ['NOMEMEDICO', c.nomemedico],
+      ['REGCONSELHO', c.regconselho],
+      ['CODENTIDADE', c.codentidade],
+      ['DATAASO', c.dataaso],
+      ['CODSECAODEST', c.codsecaodest],
+      ['CODFUNCAODEST', c.codfuncaodest],
+      ['CODPOSTODEST', c.codpostodest],
+      ['CODLOCALTRABDEST', c.codlocaltrabdest],
+      ['DATAMUD', c.datamud],
+      ['OBSERVACAO', c.observacao],
+    ]);
+  });
+}
+
+/** Registros de VEXAMESPRONT (DataServer SmtExamesProntPessoaData), com o IDCONSULTA do passo anterior. */
+export function buildExamesRows(
   lote: ItemDto[],
   coligada: number,
   ids: string[],
-): string {
-  let xml = '<SmtExamesProntPessoa>';
+): Registro[] {
+  const rows: Registro[] = [];
   for (let i = 0; i < lote.length; i++) {
     const item = lote[i];
-    const idConsulta = ids[i] || '';
+    const idConsulta = inteiroSePossivel(ids[i] || '');
     const c = item.consulta;
     for (const e of item.exames) {
       const dataExame = e.data || c.data;
@@ -72,29 +87,68 @@ export function buildExamesXml(
         else apto = 1;
       }
 
-      xml += '<VEXAMESPRONT>';
-      xml += campo('CODCOLIGADA', coligada);
-      xml += campo('CODPESSOA', item.codpessoa);
-      xml += campo('IDCONSULTA', idConsulta);
-      xml += campo('CODEXAME', e.codexame);
-      xml += campo('DATAEXAME', dataExame);
-      xml += campo('CODENTIDADE', codEntidade);
-      xml += campo('TIPOEXAME', tipoExame);
-      xml += campo('RESULTNORMAL', derefInt(e.resultnormal, 0));
-      xml += campo('APTO', apto);
-      xml += campo('ATIVOOCUPACIONAL', derefInt(e.ativoocupacional, 1));
-      xml += campo('CID', e.cid);
-      xml += campo('CODPROCEDIMENTO', e.codprocedimento);
-      xml += campo('EXAMEREFERENCIAL', e.examereferencial);
-      xml += campo('TIPOANORMALIDADE', e.tipoanormalidade);
-      xml += campo('DESCANORMAL', e.descanormal);
-      xml += campo('CODLAUDOEXAME', e.codlaudoexame);
-      xml += campo('OBSERVACAO', e.observacao);
-      xml += '</VEXAMESPRONT>';
+      rows.push(
+        registro([
+          ['CODCOLIGADA', coligada],
+          ['CODPESSOA', item.codpessoa],
+          ['IDCONSULTA', idConsulta],
+          ['CODEXAME', e.codexame],
+          ['DATAEXAME', dataExame],
+          ['CODENTIDADE', codEntidade],
+          ['TIPOEXAME', tipoExame],
+          ['RESULTNORMAL', derefInt(e.resultnormal, 0)],
+          ['APTO', apto],
+          ['ATIVOOCUPACIONAL', derefInt(e.ativoocupacional, 1)],
+          ['CID', e.cid],
+          ['CODPROCEDIMENTO', e.codprocedimento],
+          ['EXAMEREFERENCIAL', e.examereferencial],
+          ['TIPOANORMALIDADE', e.tipoanormalidade],
+          ['DESCANORMAL', e.descanormal],
+          ['CODLAUDOEXAME', e.codlaudoexame],
+          ['OBSERVACAO', e.observacao],
+        ]),
+      );
     }
   }
-  xml += '</SmtExamesProntPessoa>';
+  return rows;
+}
+
+/** Serializa registros no XML do SaveRecord (SOAP). */
+export function rowsToXml(
+  raiz: string,
+  linha: string,
+  rows: Registro[],
+): string {
+  let xml = `<${raiz}>`;
+  for (const r of rows) {
+    xml += `<${linha}>`;
+    for (const [nome, valor] of Object.entries(r)) {
+      xml += `<${nome}>${escapeXml(String(valor))}</${nome}>`;
+    }
+    xml += `</${linha}>`;
+  }
+  xml += `</${raiz}>`;
   return xml;
+}
+
+export function buildConsultasXml(lote: ItemDto[], coligada: number): string {
+  return rowsToXml(
+    'SmtConsultasPront',
+    'VCONSULTASPRONT',
+    buildConsultasRows(lote, coligada),
+  );
+}
+
+export function buildExamesXml(
+  lote: ItemDto[],
+  coligada: number,
+  ids: string[],
+): string {
+  return rowsToXml(
+    'SmtExamesProntPessoa',
+    'VEXAMESPRONT',
+    buildExamesRows(lote, coligada, ids),
+  );
 }
 
 export function maxCodConsultaPront(xml: string): number {

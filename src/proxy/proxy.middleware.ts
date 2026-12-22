@@ -3,25 +3,34 @@ import { ConfigService } from '@nestjs/config';
 import { Request, Response, NextFunction } from 'express';
 import { createProxyMiddleware, Options } from 'http-proxy-middleware';
 import type { ClientRequest } from 'http';
+import { APP_GLOBAL_PREFIX } from '../app.constants';
 
 /** Prefixos HTTP permitidos no proxy para o RM (evita gateway aberto). */
-const DEFAULT_ALLOWED = ['/wsDataServer', '/wsProcess', '/TOTVSBusinessConnect'];
+const DEFAULT_ALLOWED = [
+  '/wsDataServer',
+  '/wsProcess',
+  '/TOTVSBusinessConnect',
+];
 
 @Injectable()
 export class RmProxyMiddleware implements NestMiddleware {
   private readonly logger = new Logger('Proxy');
-  private readonly proxy;
+  private readonly proxy?: ReturnType<typeof createProxyMiddleware>;
   private readonly allowedPrefixes: string[];
 
   constructor(private readonly config: ConfigService) {
-    const target = this.config.get<string>('rm.baseUrl');
+    const target = this.config.get<string>('rm.baseUrl')?.trim();
     const user = this.config.get<string>('rm.user') || '';
     const pass = this.config.get<string>('rm.pass') || '';
     const configured = this.config.get<string[]>('proxyAllowedPrefixes');
     this.allowedPrefixes =
       configured && configured.length > 0 ? configured : DEFAULT_ALLOWED;
 
-    const useTlsVerify = (target || '').toLowerCase().startsWith('https://');
+    if (!target) {
+      this.logger.warn('Proxy RM desativado por falta de RM_BASE_URL');
+      return;
+    }
+    const useTlsVerify = target.toLowerCase().startsWith('https://');
 
     const options: Options = {
       target,
@@ -71,14 +80,27 @@ export class RmProxyMiddleware implements NestMiddleware {
   }
 
   use(req: Request, res: Response, next: NextFunction) {
-    const path = req.path || '/';
+    // Remove o prefixo global (/middleware-aso-rm) antes de encaminhar ao RM.
+    const base = `/${APP_GLOBAL_PREFIX}`;
+    const original = req.originalUrl || req.url || '/';
+    if (
+      original === base ||
+      original.startsWith(`${base}/`) ||
+      original.startsWith(`${base}?`)
+    ) {
+      const rest = original.slice(base.length);
+      req.url = rest.startsWith('/') ? rest : `/${rest}`;
+    }
+    const path = req.url.split('?')[0] || '/';
     const allowed = this.allowedPrefixes.some((prefix) => {
       const p = prefix.endsWith('/') ? prefix.slice(0, -1) : prefix;
       return path === p || path.startsWith(`${p}/`);
     });
 
     if (!allowed) {
-      this.logger.warn(`BLOQUEANDO path fora da allowlist: ${req.method} ${path}`);
+      this.logger.warn(
+        `BLOQUEANDO path fora da allowlist: ${req.method} ${path}`,
+      );
       return res.status(403).json({
         status: 'error',
         error: 'Path não permitido no proxy do middaware',
@@ -86,10 +108,21 @@ export class RmProxyMiddleware implements NestMiddleware {
     }
 
     const method = (req.method || 'GET').toUpperCase();
-    if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].includes(method)) {
-      return res.status(405).json({ status: 'error', error: 'Método não permitido' });
+    if (
+      !['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].includes(
+        method,
+      )
+    ) {
+      return res
+        .status(405)
+        .json({ status: 'error', error: 'Método não permitido' });
     }
 
+    if (!this.proxy) {
+      return res
+        .status(503)
+        .json({ status: 'error', error: 'Proxy RM indisponível' });
+    }
     return this.proxy(req, res, next);
   }
 }

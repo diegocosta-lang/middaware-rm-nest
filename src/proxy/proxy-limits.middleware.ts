@@ -15,7 +15,7 @@ export class ProxyLimitsMiddleware implements NestMiddleware {
   use(req: Request, res: Response, next: NextFunction) {
     const ip = req.ip || req.socket.remoteAddress || 'unknown';
     if (!this.allow(ip)) {
-      this.logger.warn(`RATE LIMIT proxy: ${req.method} ${req.path} ip=${ip}`);
+      this.logger.warn(`RATE LIMIT proxy: ${req.method} ${req.originalUrl} ip=${ip}`);
       return res.status(429).json({
         status: 'error',
         error: 'Muitas requisições. Tente novamente em breve.',
@@ -39,7 +39,7 @@ export class ProxyLimitsMiddleware implements NestMiddleware {
       req.on('data', (chunk: Buffer | string) => {
         received += Buffer.isBuffer(chunk) ? chunk.length : Buffer.byteLength(chunk);
         if (received > MAX_BODY_BYTES) {
-          this.logger.warn(`BODY LIMIT proxy: ${req.method} ${req.path}`);
+          this.logger.warn(`BODY LIMIT proxy: ${req.method} ${req.originalUrl}`);
           req.destroy();
           if (!res.headersSent) {
             res.status(413).json({
