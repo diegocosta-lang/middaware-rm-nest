@@ -26,28 +26,33 @@ export function ambienteSensedia(
   };
 }
 
-/** Bloco em Markdown para a descrição do Swagger. */
-export function descricaoAmbienteSwagger(
-  info: InfoAmbienteSensedia,
-  asoBackend: string,
-): string {
+function linhaAmbiente(variavel: string, info: InfoAmbienteSensedia): string {
   const link = info.baseUrl ? `[${info.baseUrl}](${info.baseUrl})` : '(vazio)';
   let aviso: string;
   if (info.ambiente === 'producao') {
     aviso =
-      '🔴 **Ambiente Sensedia: PRODUÇÃO**: as gravações (saverecord) vão para o RM de produção.';
+      '🔴 **PRODUÇÃO** (gravações no RM de produção)';
   } else if (info.ambiente === 'homologacao') {
-    aviso = '🟢 **Ambiente Sensedia: HOMOLOGAÇÃO**';
+    aviso = '🟢 **HOMOLOGAÇÃO**';
   } else {
-    aviso = `⚠️ **Ambiente Sensedia: ${info.rotulo}** (esperado sufixo /prd ou /hom)`;
+    aviso = `⚠️ **${info.rotulo}**`;
   }
+  return `- ${variavel}: ${link} ${aviso}`;
+}
+
+export function descricaoAmbienteSwagger(
+  info: InfoAmbienteSensedia,
+  asoBackend: string,
+  alya = ambienteSensedia(undefined),
+): string {
   return [
-    aviso,
+    '**Ambientes Sensedia**',
     '',
-    `- SENSEDIA_BASE_URL: ${link}`,
+    linhaAmbiente('SENSEDIA_BASE_URL', info),
+    linhaAmbiente('SENSEDIA_ALYA_BASE_URL', alya),
     `- ASO_BACKEND: **${asoBackend}**` +
       (asoBackend === 'sensedia'
-        ? ' (o ASO grava por este ambiente Sensedia)'
+        ? ' (o ASO usa o gateway indicado pelo parâmetro empresa)'
         : ' (o ASO grava pelo SOAP direto, RM_BASE_URL)'),
   ].join('\n');
 }

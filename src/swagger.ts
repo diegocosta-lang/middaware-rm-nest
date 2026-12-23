@@ -11,6 +11,7 @@ export function setupSwagger(app: INestApplication) {
   const ambiente = descricaoAmbienteSwagger(
     ambienteSensedia(cfg.get<string>('sensedia.baseUrl')),
     cfg.get<string>('asoBackend') || 'soap',
+    ambienteSensedia(cfg.get<string>('sensedia.alya.baseUrl')),
   );
   const config = new DocumentBuilder()
     .setTitle('middleware-aso-rm')

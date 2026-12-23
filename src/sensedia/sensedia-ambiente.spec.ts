@@ -27,6 +27,17 @@ describe('ambienteSensedia', () => {
       'sensedia',
     );
     expect(txt).toContain('PRODUÇÃO');
+    expect(txt).toContain('SENSEDIA_ALYA_BASE_URL: (vazio)');
     expect(txt).toContain('[https://api.x.com/prd](https://api.x.com/prd)');
+  });
+
+  it('mostra os ambientes de EGTC e ALYA separadamente', () => {
+    const txt = descricaoAmbienteSwagger(
+      ambienteSensedia('https://egtc.example/hom'),
+      'soap',
+      ambienteSensedia('https://alya.example/prd'),
+    );
+    expect(txt).toMatch(/SENSEDIA_BASE_URL: .*HOMOLOGAÇÃO/);
+    expect(txt).toMatch(/SENSEDIA_ALYA_BASE_URL: .*alya.example\/prd.*PRODUÇÃO/);
   });
 });
